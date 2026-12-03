@@ -4,6 +4,17 @@ An independent, unofficial project exploring a specification-driven platform for
 
 **Current state:** Both SDKs have experimental REST and Listen v1/v2 clients. Swift also has experimental Speak v1 streaming and a Voice Agent handshake client, plus a microphone CLI. Swift and PHP offline tests pass in CI; credential-backed behavior is unverified, so no feature is claimed as supported yet. See [progress](docs/progress/phase-3.md) and [research](docs/research.md).
 
+> Known limitations are listed in the [Limitations](#limitations) section below.
+
+## Status and verification
+
+- **Status:** experimental. Independent and unofficial; not affiliated with, endorsed by or supported by Deepgram.
+- **Source review:** the scope and "experimental" labels in this README, `docs/staff-review.md` and the parity table were reviewed against the source on 2026-12-02 and are consistent.
+- **Not verified against the live Deepgram service.** No capability has been exercised with real credentials; all capabilities are experimental or planned.
+- **Run locally (PHP 8.2.35, Python 3.11.2, no Swift toolchain):** spec validation, parity check, generated-code drift check, the PHP offline contract suite and the two Python loopback contract tests all passed (details under [Tests](#tests)).
+- **Not run:** the Swift tests and Swift build (no Swift toolchain was available), and any live tests (they need an API key). CI results were not checked.
+- No version tag, SwiftPM tag install or Packagist package has been published.
+
 ## Try it
 
 Swift, from `sdks/swift`:
@@ -65,6 +76,22 @@ flowchart LR
   F --> E
 ```
 
+Detailed data flow (pinned snapshot, generators, handwritten runtimes and shared fixtures):
+
+```mermaid
+flowchart LR
+  A[Deepgram OpenAPI + AsyncAPI] --> B[Pinned snapshot + SHA-256]
+  B --> C[Python generators]
+  C --> D[Swift Generated models]
+  C --> E[PHP Generated models]
+  F[Handwritten Swift runtime] --> G[Swift SDK]
+  D --> G
+  H[Handwritten PHP runtime] --> I[PHP SDK]
+  E --> I
+  J[Shared fixtures + parity.yaml] --> G
+  J --> I
+```
+
 Generated models are owned by `./tools/generate swift|php|all`. Authentication, HTTP and WebSocket lifecycle, retry, streaming, and developer-facing APIs belong to handwritten language-native code. See [architecture](ARCHITECTURE.md).
 
 Minimal Swift API:
@@ -82,6 +109,41 @@ $deepgram = new DeepgramSdkLab\Client(getenv('DEEPGRAM_API_KEY'));
 $result = $deepgram->listen->transcribeFile('audio.wav', 'audio/wav');
 echo $result->results->channels[0]->alternatives[0]->transcript;
 ```
+
+## Quick start
+
+Only the PHP and Python tooling commands below were run (PHP 8.2.35, Python 3.11.2, Composer 2.8.8). The Swift commands in "Try it" and every command that needs `DEEPGRAM_API_KEY` are untested by this review.
+
+```sh
+python3 tools/validate-spec            # both specs valid, SHA-256 matches specs/source.json
+python3 tools/parity --check           # "parity table is current"
+cd sdks/php && composer install        # installs 13 packages; needed only for the WebSocket contract test
+cd ../.. && php sdks/php/tests/run.php # "PHP offline contracts passed"
+```
+
+`tools/parity` needs PyYAML; PyYAML 6.0.3 was already installed on the system used here.
+
+## Tests
+
+```sh
+php sdks/php/tests/run.php            # offline PHP contracts, fake transport/socket: passed
+python3 tests/contract/http_upload.py # PHP cURL file upload against a local 127.0.0.1 server: passed
+python3 tests/contract/ws_php.py      # PHP WebSocket handshake against a local 127.0.0.1 server: passed (run after composer install)
+./tools/check-generated               # regenerates Swift/PHP models, then git diff; "generated code is current"
+cd sdks/swift && swift test           # NOT RUN: no Swift toolchain here
+```
+
+Notes from the run: `tools/check-generated` rewrites the files under the `Generated` directories before diffing them; here it left the working tree clean. The Swift suite has 15 test functions, 3 of which are gated behind `DEEPGRAM_LIVE_TESTS`. The Swift tests and CI were not executed by this review.
+
+## Limitations
+
+- Independent and unofficial; not affiliated with, endorsed by or supported by Deepgram.
+- No capability is verified against the live service; all are experimental or planned.
+- PHP lacks Speak streaming and Voice Agent; Flux TTS v2 is planned in both languages.
+- The Swift Voice Agent is a handshake client only.
+- No version tag, SwiftPM tag install or Packagist package has been published.
+- Swift tests and CI were not executed by this review.
+- The generators cover only the schema closure needed by the implemented capabilities, not the whole specification.
 
 ## Looking for work
 
